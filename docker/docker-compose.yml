@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+  # ========================================================
+  # MongoDB Database Service
+  # ========================================================
+  mongodb:
+    image: mongo:7.0
+    container_name: smartattend-mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: smartattend_db
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - smartattend-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================================
+  # FastAPI & AI Engine Backend Service
+  # ========================================================
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    container_name: smartattend-backend
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017
+      DATABASE_NAME: smartattend_db
+      FORCE_JSON_DB: "false"
+      JWT_SECRET_KEY: SmartAttendAI-ProductionKey-2026!
+      SMARTATTEND_BIOMETRIC_KEY: SmartAttendAI-SecretEncryptionKey-32Bytes!
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - smartattend-net
+
+  # ========================================================
+  # React Frontend & Reverse Proxy
+  # ========================================================
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+    container_name: smartattend-frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - smartattend-net
+
+  # ========================================================
+  # Optional: Mongo-Express GUI Database Viewer
+  # ========================================================
+  mongo-express:
+    image: mongo-express:latest
+    container_name: smartattend-mongo-express
+    restart: always
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_SERVER: mongodb
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: adminpassword
+    depends_on:
+      - mongodb
+    networks:
+      - smartattend-net
+    profiles:
+      - debug
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  smartattend-net:
+    driver: bridge

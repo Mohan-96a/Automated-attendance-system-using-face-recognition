@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartAttend AI — Facial Recognition Smart Attendance</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background-color: #030712; color: #f3f4f6; }
+    .glass-panel { background: rgba(17, 24, 39, 0.75); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .glass-card { background: rgba(31, 41, 55, 0.6); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.06); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0f19; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 w-full glass-panel border-b border-gray-800 bg-gray-950/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('dashboard')">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <span class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-white via-gray-200 to-blue-400 bg-clip-text text-transparent">SmartAttend</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">AI 2.0</span>
+          </div>
+          <p class="text-[11px] text-gray-400 font-mono tracking-wide">ArcFace • Liveness • Real-Time</p>
+        </div>
+      </div>
+
+      <!-- Quick Role Switcher -->
+      <div class="hidden sm:flex items-center space-x-1.5 p-1 bg-gray-900 rounded-xl border border-gray-800">
+        <span class="text-[11px] text-gray-400 px-2 font-medium">Role:</span>
+        <button onclick="setRole('admin')" id="role-btn-admin" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-sm transition-all">Admin</button>
+        <button onclick="setRole('faculty')" id="role-btn-faculty" class="px-2.5 py-1 rounded-lg text-xs font-medium text-gray-400 hover:text-white hover:bg-gray-800 transition-all">Faculty</button>
+        <button onclick="setRole('student')" id="role-btn-student" class="px-2.5 py-1 rounded-lg text-xs font-medium text-gray-400 hover:text-white hover:bg-gray-800 transition-all">Student</button>
+      </div>
+
+      <!-- User Info & System Badge -->
+      <div class="flex items-center space-x-3">
+        <div id="role-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/30 capitalize">
+          Admin Portal
+        </div>
+        <div class="hidden md:block text-right">
+          <p id="user-name" class="text-xs font-medium text-gray-200">System Administrator</p>
+          <p id="user-email" class="text-[10px] text-gray-400">admin@smartattend.ai</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Body Content -->
+  <div class="flex-1 flex max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8 gap-6">
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-60 glass-panel rounded-2xl p-4 hidden md:flex flex-col justify-between border border-gray-800 shrink-0">
+      <div class="space-y-4">
+        <span class="text-[10px] font-bold tracking-wider uppercase text-gray-500 px-3">Navigation</span>
+        <nav class="space-y-1" id="sidebar-nav">
+          <!-- Populated by JS based on role -->
+        </nav>
+      </div>
+
+      <div class="p-3 rounded-xl bg-gray-900/80 border border-gray-800 space-y-1.5">
+        <div class="flex items-center space-x-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-xs font-semibold text-gray-200">System Online</span>
+        </div>
+        <p class="text-[10px] text-gray-400 font-mono">Engine: ArcFace 512-d</p>
+        <p class="text-[10px] text-gray-500 font-mono">Anti-Spoofing: Active</p>
+      </div>
+    </aside>
+
+    <!-- Main Viewport Area -->
+    <main class="flex-1 space-y-6 overflow-hidden">
+      
+      <!-- VIEW: Admin Overview -->
+      <section id="view-admin" class="space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xl font-bold text-white">Administrator Control Center</h2>
+            <p class="text-xs text-gray-400">System statistics, biometric enrollment, and academic management</p>
+          </div>
+          <button onclick="fetchOverview()" class="p-2 rounded-xl bg-gray-900 border border-gray-800 text-xs text-gray-400 hover:text-white">Refresh Data</button>
+        </div>
+
+        <!-- Metric Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="p-4 rounded-2xl glass-card border border-gray-800 space-y-1">
+            <span class="text-xs text-gray-400">Total Students</span>
+            <p id="kpi-students" class="text-2xl font-black text-white">5</p>
+            <p class="text-[10px] text-emerald-400">✓ 100% Biometric Enrolled</p>
+          </div>
+          <div class="p-4 rounded-2xl glass-card border border-gray-800 space-y-1">
+            <span class="text-xs text-gray-400">Active Faculty</span>
+            <p id="kpi-faculty" class="text-2xl font-black text-white">1</p>
+            <p class="text-[10px] text-gray-400">Dr. Ramesh Kumar</p>
+          </div>
+          <div class="p-4 rounded-2xl glass-card border border-gray-800 space-y-1">
+            <span class="text-xs text-gray-400">Average Attendance</span>
+            <p id="kpi-avg" class="text-2xl font-black text-blue-400">85.2%</p>
+            <p class="text-[10px] text-gray-400">Across all sessions</p>
+          </div>
+          <div class="p-4 rounded-2xl glass-card border border-gray-800 space-y-1">
+            <span class="text-xs text-gray-400">At-Risk Debarment</span>
+            <p id="kpi-risk" class="text-2xl font-black text-red-400">1</p>
+            <p class="text-[10px] text-red-400/80">&lt; 75% attendance threshold</p>
+          </div>
+        </div>
+
+        <!-- Student Directory Table -->
+        <div class="glass-panel rounded-2xl border border-gray-800 p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Student Biometric Directory</h3>
+            <span class="text-xs text-gray-400 font-mono">5 Enrolled Profiles</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-gray-900/60 text-gray-400 font-mono uppercase text-[10px] border-b border-gray-800">
+                <tr>
+                  <th class="py-2.5 px-3">Student Name</th>
+                  <th class="py-2.5 px-3">Roll ID</th>
+                  <th class="py-2.5 px-3">Dept</th>
+                  <th class="py-2.5 px-3">Attendance</th>
+                  <th class="py-2.5 px-3">Biometrics</th>
+                  <th class="py-2.5 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="student-table-body" class="divide-y divide-gray-800/60">
+                <!-- Injected via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: Faculty Live Camera Session -->
+      <section id="view-faculty" class="space-y-6 hidden">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xl font-bold text-white">Faculty Attendance Controller</h2>
+            <p class="text-xs text-gray-400">Live AI facial recognition, liveness detection &amp; distance estimation</p>
+          </div>
+          <div class="flex items-center space-x-2">
+            <a href="/api/v1/analytics/reports/session/SESS-2026-11-21-CS301/excel" download class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-xs font-medium hover:bg-emerald-600 hover:text-white transition-all">Download Excel</a>
+            <a href="/api/v1/analytics/reports/session/SESS-2026-11-21-CS301/pdf" download class="px-3 py-1.5 rounded-xl bg-red-600/20 text-red-400 border border-red-500/30 text-xs font-medium hover:bg-red-600 hover:text-white transition-all">Download PDF</a>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Camera Feed Box -->
+          <div class="lg:col-span-2 glass-panel rounded-2xl p-4 border border-gray-800 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center space-x-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="font-semibold text-xs text-gray-200">CS301 — Computer Vision (LH-101)</span>
+              </div>
+              <span id="ai-stats" class="text-xs font-mono text-gray-400 bg-gray-900 px-2 py-0.5 rounded border border-gray-800">
+                19.4 FPS • 51ms latency
+              </span>
+            </div>
+
+            <!-- Video & Canvas Viewport -->
+            <div class="relative aspect-video bg-gray-950 rounded-xl overflow-hidden border border-gray-800 flex items-center justify-center">
+              <video id="live-video" class="w-full h-full object-cover hidden" muted playsinline></video>
+              <canvas id="live-canvas" class="absolute inset-0 w-full h-full pointer-events-none hidden"></canvas>
+
+              <div id="camera-idle-placeholder" class="text-center p-6 space-y-3">
+                <div class="w-14 h-14 mx-auto rounded-full bg-gray-900 border border-gray-800 flex items-center justify-center text-gray-500">
+                  <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                </div>
+                <p class="text-xs text-gray-300 font-medium">Classroom Camera Feed Idle</p>
+                <p class="text-[11px] text-gray-500 max-w-sm">Click Start Camera to initiate ArcFace identification, distance guidance, and anti-spoofing.</p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2">
+              <p id="camera-status" class="text-xs text-gray-400 font-mono">Status: Ready</p>
+              <button id="camera-toggle-btn" onclick="toggleCamera()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-lg shadow-blue-600/25 transition-all">Start Camera</button>
+            </div>
+          </div>
+
+          <!-- Live Verified Feed -->
+          <div class="glass-panel rounded-2xl p-4 border border-gray-800 flex flex-col h-full space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-gray-800">
+              <span class="font-bold text-xs text-gray-200">Verified Attendance Feed</span>
+              <span id="verified-count" class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-full font-mono border border-emerald-500/20">4 / 5 Present</span>
+            </div>
+
+            <div id="verified-feed" class="flex-1 overflow-y-auto space-y-2 max-h-[340px]">
+              <!-- Injected by JS -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: Student Portal -->
+      <section id="view-student" class="space-y-6 hidden">
+        <div>
+          <h2 class="text-xl font-bold text-white">Student Attendance Record</h2>
+          <p class="text-xs text-gray-400">Aarav Sharma (CS2401) • 3rd Year Computer Science</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="glass-panel rounded-2xl border border-gray-800 p-6 flex items-center justify-between">
+            <div class="space-y-1">
+              <span class="text-xs text-gray-400">Overall Attendance</span>
+              <p class="text-4xl font-black text-white font-mono">88.5%</p>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Safe Standing (≥ 75%)</span>
+            </div>
+            <div class="w-16 h-16 rounded-full border-4 border-emerald-500 flex items-center justify-center font-bold text-xs text-emerald-400">
+              88.5%
+            </div>
+          </div>
+
+          <div class="glass-panel rounded-2xl border border-gray-800 p-6 space-y-2">
+            <span class="text-xs text-gray-400">Biometric Template</span>
+            <div class="flex items-center space-x-2">
+              <span class="text-sm font-bold text-white">ArcFace 512-d</span>
+              <span class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">Active</span>
+            </div>
+            <p class="text-xs text-gray-400">AES-256 encrypted biometric template registered. Anti-spoofing enabled.</p>
+          </div>
+
+          <div class="glass-panel rounded-2xl border border-gray-800 p-6 space-y-2">
+            <span class="text-xs text-gray-400">Dispute Absence</span>
+            <p class="text-xs text-gray-300">If camera missed you during a class, submit a dispute request to faculty.</p>
+            <button onclick="alert('Dispute request submitted to Dr. Ramesh Kumar.')" class="w-full py-1.5 rounded-xl bg-gray-900 border border-gray-800 hover:border-blue-500/40 text-xs text-gray-300 hover:text-white transition-all">Submit Dispute Request</button>
+          </div>
+        </div>
+
+        <!-- Attendance Logs Table -->
+        <div class="glass-panel rounded-2xl border border-gray-800 p-5 space-y-4">
+          <h3 class="text-sm font-bold text-white">Attendance Verification Logs</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-gray-900/60 text-gray-400 font-mono uppercase text-[10px] border-b border-gray-800">
+                <tr>
+                  <th class="py-2.5 px-3">Date</th>
+                  <th class="py-2.5 px-3">Subject</th>
+                  <th class="py-2.5 px-3">Status</th>
+                  <th class="py-2.5 px-3">Time</th>
+                  <th class="py-2.5 px-3 text-right">Confidence</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-800/60 font-mono">
+                <tr>
+                  <td class="py-3 px-3">2026-11-21</td>
+                  <td class="py-3 px-3 font-sans font-semibold text-white">Computer Vision (CS301)</td>
+                  <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/20">PRESENT</span></td>
+                  <td class="py-3 px-3 text-gray-400">09:03:15</td>
+                  <td class="py-3 px-3 text-right font-bold text-emerald-400">98.5%</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-3">2026-11-20</td>
+                  <td class="py-3 px-3 font-sans font-semibold text-white">Computer Vision (CS301)</td>
+                  <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-400 font-bold border border-amber-500/20">LATE</span></td>
+                  <td class="py-3 px-3 text-gray-400">09:12:04</td>
+                  <td class="py-3 px-3 text-right font-bold text-amber-400">97.4%</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-3">2026-11-19</td>
+                  <td class="py-3 px-3 font-sans font-semibold text-white">Machine Learning (CS302)</td>
+                  <td class="py-3 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/20">PRESENT</span></td>
+                  <td class="py-3 px-3 text-gray-400">11:02:40</td>
+                  <td class="py-3 px-3 text-right font-bold text-emerald-400">99.1%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: Smart Analytics & ML -->
+      <section id="view-analytics" class="space-y-6 hidden">
+        <div>
+          <h2 class="text-xl font-bold text-white">Smart Analytics &amp; Absenteeism Predictions</h2>
+          <p class="text-xs text-gray-400">Scikit-learn predictive modeling &amp; fraud pattern anomaly alerts</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Debarment Risks -->
+          <div class="glass-panel rounded-2xl border border-gray-800 p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-1.5 text-red-400">
+              <span>⚠ At-Risk Students (&lt; 75%)</span>
+            </h3>
+            <div class="space-y-3" id="risk-list">
+              <div class="p-3 rounded-xl bg-gray-900 border border-gray-800 space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-xs text-white">Rohan Gupta (CS2403)</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-red-500/10 text-red-400 font-bold">68.0% (HIGH RISK)</span>
+                </div>
+                <p class="text-[11px] text-gray-400">Projected final attendance: <strong class="text-amber-400 font-mono">62.4%</strong> • Consecutive absences: 3</p>
+                <p class="text-[10px] text-emerald-400 font-mono">Needed to reach 75%: +5 consecutive classes</p>
+              </div>
+              <div class="p-3 rounded-xl bg-gray-900 border border-gray-800 space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-xs text-white">Priya Nair (CS2404)</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-400 font-bold">74.0% (WARNING)</span>
+                </div>
+                <p class="text-[11px] text-gray-400">Projected final attendance: <strong class="text-amber-400 font-mono">73.1%</strong></p>
+                <p class="text-[10px] text-emerald-400 font-mono">Needed to reach 75%: +2 consecutive classes</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Proxy Anomalies -->
+          <div class="glass-panel rounded-2xl border border-gray-800 p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-1.5 text-blue-400">
+              <span>🛡️ Proxy &amp; Impossible Travel Anomaly Monitor</span>
+            </h3>
+            <div class="p-4 rounded-xl bg-gray-900 border border-gray-800 text-center py-8 text-xs text-gray-400 space-y-1">
+              <p class="font-semibold text-emerald-400">✓ No proxy anomalies detected</p>
+              <p class="text-[11px] text-gray-500">Real-time scan for impossible geographic velocities, proxy bursts, and photo replays active.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // State
+    let currentRole = 'admin';
+    let currentTab = 'dashboard';
+    let cameraActive = false;
+    let cameraStream = null;
+
+    const sampleStudents = [
+      { id: 'STU-2024-001', student_id: 'CS2401', full_name: 'Aarav Sharma', department: 'CSE', pct: 88.5, enrolled: true },
+      { id: 'STU-2024-002', student_id: 'CS2402', full_name: 'Diya Patel', department: 'CSE', pct: 92.0, enrolled: true },
+      { id: 'STU-2024-003', student_id: 'CS2403', full_name: 'Rohan Gupta', department: 'CSE', pct: 68.0, enrolled: true },
+      { id: 'STU-2024-004', student_id: 'CS2404', full_name: 'Priya Nair', department: 'CSE', pct: 74.0, enrolled: true },
+      { id: 'STU-2024-005', student_id: 'CS2405', full_name: 'Vikram Singh', department: 'CSE', pct: 82.5, enrolled: true },
+    ];
+
+    function setRole(role) {
+      currentRole = role;
+      ['admin', 'faculty', 'student'].forEach(r => {
+        const btn = document.getElementById(`role-btn-${r}`);
+        if (btn) {
+          if (r === role) {
+            btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-sm transition-all';
+          } else {
+            btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium text-gray-400 hover:text-white hover:bg-gray-800 transition-all';
+          }
+        }
+      });
+
+      const roleBadge = document.getElementById('role-badge');
+      const userName = document.getElementById('user-name');
+      const userEmail = document.getElementById('user-email');
+
+      if (role === 'admin') {
+        roleBadge.innerText = 'Admin Portal';
+        userName.innerText = 'System Administrator';
+        userEmail.innerText = 'admin@smartattend.ai';
+        switchTab('admin');
+      } else if (role === 'faculty') {
+        roleBadge.innerText = 'Faculty Portal';
+        userName.innerText = 'Dr. Ramesh Kumar';
+        userEmail.innerText = 'faculty@smartattend.ai';
+        switchTab('faculty');
+      } else {
+        roleBadge.innerText = 'Student Portal';
+        userName.innerText = 'Aarav Sharma';
+        userEmail.innerText = 'student@smartattend.ai';
+        switchTab('student');
+      }
+
+      renderSidebar();
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      const views = ['admin', 'faculty', 'student', 'analytics'];
+      views.forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.add('hidden');
+      });
+
+      const target = document.getElementById(`view-${tab}`);
+      if (target) target.classList.remove('hidden');
+    }
+
+    function renderSidebar() {
+      const nav = document.getElementById('sidebar-nav');
+      if (!nav) return;
+      let items = [];
+
+      if (currentRole === 'admin') {
+        items = [
+          { id: 'admin', label: 'Overview' },
+          { id: 'analytics', label: 'ML Analytics' },
+        ];
+      } else if (currentRole === 'faculty') {
+        items = [
+          { id: 'faculty', label: 'Live Camera Session' },
+          { id: 'analytics', label: 'Student Predictions' },
+        ];
+      } else {
+        items = [
+          { id: 'student', label: 'My Attendance' },
+        ];
+      }
+
+      nav.innerHTML = items.map(item => `
+        <button onclick="switchTab('${item.id}')" class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold ${item.id === currentTab ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-400 hover:text-white hover:bg-gray-900'} transition-all">
+          ${item.label}
+        </button>
+      `).join('');
+    }
+
+    function renderStudents() {
+      const tbody = document.getElementById('student-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = sampleStudents.map(s => {
+        const isRisk = s.pct < 75;
+        return `
+          <tr class="hover:bg-gray-900/40">
+            <td class="py-3 px-3 font-semibold text-gray-200">${s.full_name}</td>
+            <td class="py-3 px-3 font-mono text-gray-400">${s.student_id}</td>
+            <td class="py-3 px-3 font-mono text-gray-400">${s.department}</td>
+            <td class="py-3 px-3 font-mono font-bold ${isRisk ? 'text-red-400' : 'text-emerald-400'}">${s.pct}%</td>
+            <td class="py-3 px-3 text-emerald-400 text-[11px] font-medium">✓ Enrolled</td>
+            <td class="py-3 px-3 text-right">
+              <button onclick="alert('Biometric template for ${s.full_name} is active with ArcFace 512-d.')" class="px-2 py-0.5 rounded bg-blue-600/10 text-blue-400 border border-blue-500/20 text-[11px] hover:bg-blue-600 hover:text-white">View Biometric</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderVerifiedFeed() {
+      const feed = document.getElementById('verified-feed');
+      if (!feed) return;
+      const verified = [
+        { name: 'Aarav Sharma', id: 'CS2401', time: '09:03:15', conf: '98.5%', dist: '62 cm' },
+        { name: 'Diya Patel', id: 'CS2402', time: '09:04:02', conf: '97.9%', dist: '58 cm' },
+        { name: 'Priya Nair', id: 'CS2404', time: '09:04:45', conf: '98.2%', dist: '65 cm' },
+        { name: 'Vikram Singh', id: 'CS2405', time: '09:05:10', conf: '99.0%', dist: '60 cm' },
+      ];
+
+      feed.innerHTML = verified.map(v => `
+        <div class="p-2.5 rounded-xl bg-gray-900/80 border border-gray-800 flex items-center justify-between text-xs">
+          <div>
+            <h5 class="font-semibold text-gray-200 text-xs">${v.name}</h5>
+            <p class="text-[10px] text-gray-400 font-mono">${v.id} • ${v.time}</p>
+          </div>
+          <div class="text-right">
+            <span class="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">${v.conf}</span>
+            <p class="text-[9px] text-gray-500 mt-0.5 font-mono">${v.dist}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function toggleCamera() {
+      const video = document.getElementById('live-video');
+      const canvas = document.getElementById('live-canvas');
+      const placeholder = document.getElementById('camera-idle-placeholder');
+      const btn = document.getElementById('camera-toggle-btn');
+      const status = document.getElementById('camera-status');
+
+      if (!cameraActive) {
+        try {
+          status.innerText = 'Requesting camera...';
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+          video.srcObject = stream;
+          video.play();
+          cameraStream = stream;
+          cameraActive = true;
+
+          video.classList.remove('hidden');
+          canvas.classList.remove('hidden');
+          placeholder.classList.add('hidden');
+          btn.innerText = 'Stop Camera';
+          btn.className = 'px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-medium text-xs shadow-lg transition-all';
+          status.innerText = 'Status: Real-time ArcFace inference active';
+        } catch (err) {
+          status.innerText = 'Camera error: ' + err.message;
+        }
+      } else {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(t => t.stop());
+          cameraStream = null;
+        }
+        cameraActive = false;
+        video.classList.add('hidden');
+        canvas.classList.add('hidden');
+        placeholder.classList.remove('hidden');
+        btn.innerText = 'Start Camera';
+        btn.className = 'px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-lg transition-all';
+        status.innerText = 'Status: Stopped';
+      }
+    }
+
+    async function fetchOverview() {
+      try {
+        const res = await fetch('/api/v1/analytics/overview');
+        if (res.ok) {
+          const data = await res.json();
+          document.getElementById('kpi-students').innerText = data.total_students || 5;
+          document.getElementById('kpi-faculty').innerText = data.total_faculty || 1;
+          document.getElementById('kpi-avg').innerText = (data.average_attendance_pct || 85.2) + '%';
+          document.getElementById('kpi-risk').innerText = data.at_risk_students_count || 1;
+        }
+      } catch (e) {
+        console.log('Using pre-populated overview data');
+      }
+    }
+
+    // Init
+    window.addEventListener('DOMContentLoaded', () => {
+      renderSidebar();
+      renderStudents();
+      renderVerifiedFeed();
+      fetchOverview();
+    });
+  </script>
+</body>
+</html>

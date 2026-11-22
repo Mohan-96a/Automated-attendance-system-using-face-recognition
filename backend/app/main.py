@@ -6,9 +6,11 @@ Coordinates REST API routes, WebSockets, Lifespan initialization, and AI integra
 import json
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, status
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse, HTMLResponse, FileResponse
+import os
 
 from backend.app.config import settings
 from backend.app.database.mongodb import db_manager
@@ -22,6 +24,7 @@ from backend.app.routes.faculty_routes import router as faculty_router
 from backend.app.routes.academic_routes import router as academic_router
 from backend.app.routes.attendance_routes import router as attendance_router
 from backend.app.routes.setting_routes import router as setting_router
+from backend.app.routes.analytics_routes import router as analytics_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -66,10 +69,15 @@ app.include_router(faculty_router, prefix=api_prefix)
 app.include_router(academic_router, prefix=api_prefix)
 app.include_router(attendance_router, prefix=api_prefix)
 app.include_router(setting_router, prefix=api_prefix)
+app.include_router(analytics_router, prefix=api_prefix)
 
 
 @app.get("/", tags=["Health"])
-async def root():
+async def root(request: Request):
+    accept = request.headers.get("accept", "")
+    static_file = os.path.join(os.path.dirname(__file__), "static", "index.html")
+    if "text/html" in accept and os.path.exists(static_file):
+        return FileResponse(static_file)
     return {
         "product": "SmartAttend AI",
         "version": settings.VERSION,
@@ -77,6 +85,14 @@ async def root():
         "docs_url": "/docs",
         "database_connected": db_manager.is_connected,
     }
+
+
+@app.get("/app", tags=["Frontend"])
+async def serve_app():
+    static_file = os.path.join(os.path.dirname(__file__), "static", "index.html")
+    if os.path.exists(static_file):
+        return FileResponse(static_file)
+    return HTMLResponse("<h1>SmartAttend AI App</h1><p>Static index not found.</p>")
 
 
 @app.get("/health", tags=["Health"])

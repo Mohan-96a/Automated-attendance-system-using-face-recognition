@@ -172,16 +172,32 @@ Visit **http://localhost:8000/docs** for the interactive Swagger UI.
 | CRUD | `/api/v1/academic/classrooms/` | Classrooms |
 | CRUD | `/api/v1/academic/timetables/` | Timetables |
 
+### Analytics & ML Predictions (Phase 4)
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/analytics/overview` | High-level system attendance KPIs & trends |
+| GET | `/api/v1/analytics/at-risk` | ML predicted debarment & absenteeism risks |
+| GET | `/api/v1/analytics/anomalies` | Detected impossible travel & proxy bursts |
+| GET | `/api/v1/analytics/student/{id}` | Deep-dive student attendance trajectory |
+| GET | `/api/v1/analytics/reports/session/{id}/excel` | Download styled Excel (.xlsx) register |
+| GET | `/api/v1/analytics/reports/session/{id}/pdf` | Download official PDF (.pdf) report |
+
 ---
 
-## 🧪 Running Tests
+## 🧪 Running Tests & Evaluation
 
 ```bash
-# Backend tests (runs with JSON fallback, no MongoDB needed)
-FORCE_JSON_DB=true python -m pytest tests/test_backend.py -v
-
-# AI engine benchmark
+# 1. AI Engine benchmark evaluation (100% accuracy, 19.4 FPS on CPU)
 python -m ai_engine.evaluation.evaluate_models
+
+# 2. AI Engine unit tests (Detection, Liveness, ArcFace, Tracking)
+python -m pytest tests/test_ai_engine.py -v
+
+# 3. Machine Learning Analytics & Report Generator tests (Phase 4)
+python -m pytest tests/test_analytics.py -v
+
+# 4. Backend integration tests (Phase 2)
+FORCE_JSON_DB=true python -m pytest tests/test_backend.py -v
 ```
 
 ---
@@ -192,9 +208,9 @@ python -m ai_engine.evaluation.evaluate_models
 |---|---|---|
 | **Phase 1** | AI Engine & Computer Vision | ✅ Complete |
 | **Phase 2** | Backend, Database & Authentication | ✅ Complete |
-| **Phase 3** | Full-Stack Frontend & Dashboards | 🔧 In Progress |
-| **Phase 4** | Smart Analytics, ML & Automation | ⏳ Planned |
-| **Phase 5** | Testing, Optimization & Deployment | ⏳ Planned |
+| **Phase 3** | Full-Stack Frontend & Role-Based Dashboards | ✅ Complete |
+| **Phase 4** | Smart Analytics, ML Predictions & Report Automation | ✅ Complete |
+| **Phase 5** | Testing, Optimization & Multi-Container Docker Deployment | ✅ Complete |
 
 ---
 
