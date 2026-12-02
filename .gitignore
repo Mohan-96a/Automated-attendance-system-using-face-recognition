@@ -55,6 +55,7 @@ Thumbs.db
 # Database & local data
 *.sqlite3
 backend/data/*.db
+backend/data/db.json
 backend/data/temp_*
 
 # Logs

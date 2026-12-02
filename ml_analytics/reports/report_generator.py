@@ -435,6 +435,11 @@ class PDFReportGenerator:
         Pure Python standard PDF 1.4 document generator with zero third-party dependencies.
         Outputs an authentic, printable PDF document containing header, metadata and attendance table.
         """
+        def _pdf_text(val: Any) -> str:
+            text = str(val if val is not None else "-")
+            text = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            return text.encode("latin1", errors="replace").decode("latin1")
+
         buf = io.BytesIO()
         
         # Build text stream
@@ -447,7 +452,7 @@ class PDFReportGenerator:
             "BT",
             "/F1 10 Tf",
             "50 730 Td",
-            f"(Session: {session.get('id', 'N/A')}  |  Date: {session.get('date', 'N/A')}  |  Subject: {session.get('subject_name', 'N/A')}) Tj",
+            f"(Session: {_pdf_text(session.get('id', 'N/A'))}  |  Date: {_pdf_text(session.get('date', 'N/A'))}  |  Subject: {_pdf_text(session.get('subject_name', 'N/A'))}) Tj",
             "ET",
             # Draw line
             "0.12 0.23 0.54 RG",
@@ -471,12 +476,12 @@ class PDFReportGenerator:
 
         y = 660
         for idx, rec in enumerate(records, 1):
-            sid = rec.get("student_id", "N/A")
-            sname = rec.get("student_name", "N/A")
-            st = rec.get("status", "ABSENT")
-            ts = rec.get("timestamp") or "—"
+            sid = _pdf_text(rec.get("student_id", "N/A"))
+            sname = _pdf_text(rec.get("student_name", "N/A"))
+            st = _pdf_text(rec.get("status", "ABSENT"))
+            ts = _pdf_text(rec.get("timestamp") or "-")
             conf = rec.get("confidence_score")
-            conf_str = f"{conf:.1f}%" if conf and conf > 0 else "—"
+            conf_str = f"{conf:.1f}%" if conf and conf > 0 else "-"
 
             lines.extend([
                 "BT",
@@ -493,7 +498,7 @@ class PDFReportGenerator:
             if y < 80:
                 break  # Page boundary
 
-        stream_data = "\n".join(lines).encode("latin1")
+        stream_data = "\n".join(lines).encode("latin1", errors="replace")
         stream_len = len(stream_data)
 
         # PDF structure objects

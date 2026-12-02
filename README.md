@@ -47,8 +47,8 @@ SmartAttend AI
 │       ├── middleware/       # JWT auth, RBAC
 │       └── utils/            # Security utilities
 │
-├── frontend/           # Phase 3: React + Tailwind UI (coming soon)
-├── ml_analytics/       # Phase 4: ML predictions, reports (coming soon)
+├── frontend/           # Phase 3: React + Tailwind + Vite UI
+├── ml_analytics/       # Phase 4: ML predictions, anomaly detection, reports
 ├── tests/              # Pytest test suite
 ├── docs/               # Documentation
 ├── docker/             # Docker configuration (Phase 5)
@@ -85,7 +85,7 @@ SmartAttend AI
 ### Prerequisites
 
 - Python 3.10+
-- Node.js 18+ (for frontend — Phase 3)
+- Node.js 18+ (for React frontend)
 - MongoDB (optional — JSON fallback works without it)
 
 ### 1. Clone & Install
@@ -144,33 +144,34 @@ Visit **http://localhost:8000/docs** for the interactive Swagger UI.
 ### Students
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/v1/students/` | List all students |
-| POST | `/api/v1/students/` | Register student |
+| GET | `/api/v1/students` | List all students |
+| GET | `/api/v1/students/me` | Current logged-in student profile |
+| POST | `/api/v1/students` | Register student |
 | GET | `/api/v1/students/{id}` | Get student profile |
-| PUT | `/api/v1/students/{id}` | Update student |
-| DELETE | `/api/v1/students/{id}` | Delete student |
-| POST | `/api/v1/students/bulk-import` | Bulk CSV/Excel import |
 | POST | `/api/v1/students/{id}/enroll-face` | Register face biometric |
+| DELETE | `/api/v1/students/{id}/biometrics` | Delete student biometrics |
+| POST | `/api/v1/students/bulk-import` | Bulk CSV/Excel import |
 
 ### Attendance
 | Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/v1/attendance/sessions/` | Create session |
+| GET | `/api/v1/attendance/sessions` | List attendance sessions |
+| POST | `/api/v1/attendance/sessions` | Create session |
 | POST | `/api/v1/attendance/sessions/{id}/start` | Start session |
 | POST | `/api/v1/attendance/sessions/{id}/stop` | Stop session |
 | POST | `/api/v1/attendance/sessions/{id}/process-frame` | Process camera frame |
-| GET | `/api/v1/attendance/records/` | Attendance history |
-| POST | `/api/v1/attendance/manual` | Manual attendance |
+| GET | `/api/v1/attendance/records` | Attendance history |
+| POST | `/api/v1/attendance/sessions/{id}/manual` | Manual attendance override |
 | WS | `/ws/attendance/{session_id}` | Live WebSocket stream |
 
 ### Faculty & Academic
 | Method | Endpoint | Prefix |
 |---|---|---|
-| CRUD | `/api/v1/faculty/` | Faculty management |
-| CRUD | `/api/v1/academic/departments/` | Departments |
-| CRUD | `/api/v1/academic/subjects/` | Subjects |
-| CRUD | `/api/v1/academic/classrooms/` | Classrooms |
-| CRUD | `/api/v1/academic/timetables/` | Timetables |
+| CRUD | `/api/v1/faculty` | Faculty management |
+| CRUD | `/api/v1/academics/departments` | Departments |
+| CRUD | `/api/v1/academics/subjects` | Subjects |
+| CRUD | `/api/v1/academics/classrooms` | Classrooms |
+| CRUD | `/api/v1/academics/timetables` | Timetables |
 
 ### Analytics & ML Predictions (Phase 4)
 | Method | Endpoint | Description |

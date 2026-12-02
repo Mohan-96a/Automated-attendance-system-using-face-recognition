@@ -234,3 +234,116 @@ def test_ai_frame_processing_endpoint(client):
     assert proc_data["faces_detected"] >= 1
     assert "annotated_frame_base64" in proc_data
     assert proc_data["processing_time_ms"] > 0
+
+
+def test_student_self_profile_records_and_corrections(client):
+    """Tests student self-profile, attendance records, and correction submission/review."""
+    stu_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "student@smartattend.ai", "password": "student123"},
+    )
+    stu_headers = {"Authorization": f"Bearer {stu_login.json()['access_token']}"}
+
+    # Student self profile
+    res_me = client.get("/api/v1/students/me", headers=stu_headers)
+    assert res_me.status_code == 200
+    me = res_me.json()
+    assert me["email"] == "student@smartattend.ai"
+
+    # Student attendance records
+    res_recs = client.get("/api/v1/attendance/records", headers=stu_headers)
+    assert res_recs.status_code == 200
+    assert isinstance(res_recs.json(), list)
+
+    # List sessions and submit correction request
+    res_sessions = client.get("/api/v1/attendance/sessions", headers=stu_headers)
+    assert res_sessions.status_code == 200
+    sessions = res_sessions.json()
+    assert len(sessions) >= 1
+    target_session_id = sessions[0]["id"]
+
+    res_corr = client.post(
+        "/api/v1/attendance/corrections",
+        json={
+            "session_id": target_session_id,
+            "student_id": me["id"],
+            "reason": "Sat in back row during roll call",
+            "date": sessions[0]["date"],
+        },
+        headers=stu_headers,
+    )
+    assert res_corr.status_code == 201
+    corr_id = res_corr.json()["id"]
+
+    # Student sees own correction request
+    res_my_corr = client.get("/api/v1/attendance/corrections", headers=stu_headers)
+    assert res_my_corr.status_code == 200
+    assert any(c["id"] == corr_id for c in res_my_corr.json())
+
+    # Faculty approves correction and tests start/stop session endpoints
+    fac_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "faculty@smartattend.ai", "password": "faculty123"},
+    )
+    fac_headers = {"Authorization": f"Bearer {fac_login.json()['access_token']}"}
+
+    res_review = client.put(
+        f"/api/v1/attendance/corrections/{corr_id}/review",
+        json={"action": "APPROVE", "faculty_notes": "Confirmed present"},
+        headers=fac_headers,
+    )
+    assert res_review.status_code == 200
+    assert res_review.json()["status"] == "APPROVED"
+
+    res_start = client.post(f"/api/v1/attendance/sessions/{target_session_id}/start", headers=fac_headers)
+    assert res_start.status_code == 200
+    assert res_start.json()["status"] == "ACTIVE"
+
+    res_stop = client.post(f"/api/v1/attendance/sessions/{target_session_id}/stop", headers=fac_headers)
+    assert res_stop.status_code == 200
+    assert res_stop.json()["status"] == "COMPLETED"
+
+
+def test_analytics_reports_and_settings(client):
+    """Tests Phase 4 analytics endpoints, Excel/PDF exports, settings, and audit logs."""
+    admin_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@smartattend.ai", "password": "admin123"},
+    )
+    headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+
+    # Analytics overview, at-risk, anomalies
+    res_ov = client.get("/api/v1/analytics/overview", headers=headers)
+    assert res_ov.status_code == 200
+    assert "total_students" in res_ov.json()
+
+    res_risk = client.get("/api/v1/analytics/at-risk", headers=headers)
+    assert res_risk.status_code == 200
+    assert isinstance(res_risk.json(), list)
+
+    res_anom = client.get("/api/v1/analytics/anomalies", headers=headers)
+    assert res_anom.status_code == 200
+    assert isinstance(res_anom.json(), list)
+
+    # Excel and PDF exports
+    sessions = client.get("/api/v1/attendance/sessions", headers=headers).json()
+    sess_id = sessions[0]["id"]
+
+    res_xlsx = client.get(f"/api/v1/analytics/reports/session/{sess_id}/excel", headers=headers)
+    assert res_xlsx.status_code == 200
+    assert res_xlsx.content[:2] == b"PK"
+
+    res_pdf = client.get(f"/api/v1/analytics/reports/session/{sess_id}/pdf", headers=headers)
+    assert res_pdf.status_code == 200
+    assert res_pdf.content[:4] == b"%PDF"
+
+    # Settings & audit logs
+    res_sett = client.get("/api/v1/settings", headers=headers)
+    assert res_sett.status_code == 200
+    sett_body = res_sett.json()
+    res_upd = client.put("/api/v1/settings", json=sett_body, headers=headers)
+    assert res_upd.status_code == 200
+
+    res_logs = client.get("/api/v1/audit-logs", headers=headers)
+    assert res_logs.status_code == 200
+    assert len(res_logs.json()) >= 1

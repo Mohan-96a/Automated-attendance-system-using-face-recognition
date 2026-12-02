@@ -46,7 +46,10 @@ export default function Navbar({ activeTab, setActiveTab }) {
             return (
               <button
                 key={key}
-                onClick={() => quickLogin(key)}
+                onClick={async () => {
+                  await quickLogin(key);
+                  setActiveTab('dashboard');
+                }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
                   isActive
                     ? 'bg-blue-600 text-white shadow-sm'

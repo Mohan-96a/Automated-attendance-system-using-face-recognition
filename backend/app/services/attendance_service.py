@@ -105,12 +105,38 @@ class AttendanceService:
         return session_doc
 
     @staticmethod
-    async def get_active_sessions(faculty_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def get_sessions(
+        faculty_id: Optional[str] = None,
+        status_filter: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         sess_col = db_manager.get_collection("attendance_sessions")
-        query: Dict[str, Any] = {"status": "ACTIVE"}
+        query: Dict[str, Any] = {}
         if faculty_id:
             query["faculty_id"] = faculty_id
-        return await sess_col.find(query)
+        if status_filter:
+            query["status"] = status_filter
+        sessions = await sess_col.find(query)
+        sessions.sort(key=lambda s: s.get("created_at", 0), reverse=True)
+        return sessions
+
+    @staticmethod
+    async def get_active_sessions(faculty_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        return await AttendanceService.get_sessions(faculty_id=faculty_id, status_filter="ACTIVE")
+
+    @staticmethod
+    async def get_records(
+        student_id: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        rec_col = db_manager.get_collection("attendance_records")
+        query: Dict[str, Any] = {}
+        if student_id:
+            query["student_id"] = student_id
+        if session_id:
+            query["session_id"] = session_id
+        records = await rec_col.find(query)
+        records.sort(key=lambda r: r.get("date", ""), reverse=True)
+        return records
 
     @staticmethod
     async def get_session_by_id(session_id: str) -> Optional[Dict[str, Any]]:

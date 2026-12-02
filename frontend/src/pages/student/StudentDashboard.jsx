@@ -16,37 +16,52 @@ import {
 } from 'lucide-react';
 import FaceEnrollmentModal from '../../components/FaceEnrollmentModal';
 
-export default function StudentDashboard() {
+export default function StudentDashboard({ activeTab: sidebarTab = 'dashboard', setActiveTab: setSidebarTab }) {
   const { user } = useAuth();
   const [student, setStudent] = useState(null);
   const [records, setRecords] = useState([]);
   const [subjects, setSubjects] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [corrections, setCorrections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
   const [showCorrectionModal, setShowCorrectionModal] = useState(false);
 
   // Correction form
-  const [corrSubject, setCorrSubject] = useState('SUB-CS301');
-  const [corrDate, setCorrDate] = useState('2026-11-20');
+  const [corrSessionId, setCorrSessionId] = useState('');
+  const [corrDate, setCorrDate] = useState(new Date().toISOString().slice(0, 10));
   const [corrReason, setCorrReason] = useState('');
   const [corrSubmitted, setCorrSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (sidebarTab === 'enrollment') {
+      setShowEnrollModal(true);
+      if (setSidebarTab) setSidebarTab('dashboard');
+    } else if (sidebarTab === 'dispute') {
+      setShowCorrectionModal(true);
+      if (setSidebarTab) setSidebarTab('dashboard');
+    }
+  }, [sidebarTab, setSidebarTab]);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [stuList, recList, subList] = await Promise.all([
-        api.getStudents().catch(() => []),
+      const [me, recList, subList, sessList, corrList] = await Promise.all([
+        api.getMyStudentProfile().catch(() => null),
         api.getRecords().catch(() => []),
         api.getSubjects().catch(() => []),
+        api.getSessions().catch(() => []),
+        api.getCorrectionRequests().catch(() => []),
       ]);
-      // Match current student
-      const current = stuList.find((s) => s.email === user?.email || s.id === 'STU-2024-001') || stuList[0];
-      setStudent(current);
-      // Filter records for this student
-      if (current) {
-        setRecords(recList.filter((r) => r.student_id === current.id || r.student_id === 'CS2401'));
-      }
+      setStudent(me);
+      setRecords(recList);
       setSubjects(subList);
+      setSessions(sessList);
+      setCorrections(corrList);
+      if (sessList.length > 0 && !corrSessionId) {
+        setCorrSessionId(sessList[0].id);
+        if (sessList[0].date) setCorrDate(sessList[0].date);
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -63,11 +78,12 @@ export default function StudentDashboard() {
     try {
       await api.submitCorrectionRequest({
         student_id: student?.id || 'STU-2024-001',
-        session_id: 'SESS-2026-11-20-CS301',
+        session_id: corrSessionId || 'SESS-GENERAL',
         date: corrDate,
         reason: corrReason,
       });
       setCorrSubmitted(true);
+      loadData();
       setTimeout(() => {
         setShowCorrectionModal(false);
         setCorrSubmitted(false);
@@ -78,7 +94,21 @@ export default function StudentDashboard() {
     }
   };
 
-  const attendancePct = student?.overall_attendance_pct ?? 88.5;
+  const subjectStats = subjects.map((sub) => {
+    const subRecords = records.filter((r) => r.subject_id === sub.id || r.subject_id === sub.code);
+    const total = subRecords.length;
+    const attended = subRecords.filter((r) => r.status === 'PRESENT').length;
+    const pct = total > 0 ? Math.round((attended / total) * 1000) / 10 : (student?.overall_attendance_pct ?? 0);
+    return {
+      code: sub.code || sub.id,
+      name: sub.name,
+      attended,
+      total,
+      pct,
+    };
+  });
+
+  const attendancePct = student?.overall_attendance_pct ?? 0;
   const isHighRisk = attendancePct < 65.0;
   const isModRisk = attendancePct < 75.0;
 
@@ -182,25 +212,25 @@ export default function StudentDashboard() {
         <h3 className="text-sm font-bold text-slate-100">Subject-Wise Attendance Breakdown</h3>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            { code: 'CS301', name: 'Computer Vision & Biometrics', attended: 18, total: 20, pct: 90.0 },
-            { code: 'CS302', name: 'Machine Learning', attended: 17, total: 20, pct: 85.0 },
-            { code: 'CS303', name: 'Distributed Databases', attended: 18, total: 20, pct: 90.0 },
-          ].map((sub) => (
-            <div key={sub.code} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-blue-400">{sub.code}</span>
-                <span className="font-mono text-xs font-bold text-slate-100">{sub.pct}%</span>
+          {subjectStats.length === 0 ? (
+            <p className="text-xs text-slate-500 col-span-3">No enrolled subjects loaded yet.</p>
+          ) : (
+            subjectStats.map((sub) => (
+              <div key={sub.code} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-bold text-blue-400">{sub.code}</span>
+                  <span className="font-mono text-xs font-bold text-slate-100">{sub.pct}%</span>
+                </div>
+                <h5 className="font-semibold text-xs text-slate-200 truncate">{sub.name}</h5>
+                <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                  <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${Math.min(100, sub.pct)}%` }}></div>
+                </div>
+                <p className="text-[10px] text-slate-500 font-mono">
+                  {sub.total > 0 ? `${sub.attended} of ${sub.total} sessions attended` : 'No sessions recorded yet'}
+                </p>
               </div>
-              <h5 className="font-semibold text-xs text-slate-200 truncate">{sub.name}</h5>
-              <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${sub.pct}%` }}></div>
-              </div>
-              <p className="text-[10px] text-slate-500 font-mono">
-                {sub.attended} of {sub.total} sessions attended
-              </p>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 
@@ -208,7 +238,7 @@ export default function StudentDashboard() {
       <div className="glass-panel rounded-2xl border border-slate-800 p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-100">Verification History Log</h3>
-          <span className="text-xs text-slate-400 font-mono">Real-time biometric logs</span>
+          <span className="text-xs text-slate-400 font-mono">{records.length} records</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -224,70 +254,74 @@ export default function StudentDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {(records.length > 0
-                ? records
-                : [
-                    {
-                      id: 'R1',
-                      date: '2026-11-21',
-                      subject_id: 'CS301',
-                      status: 'PRESENT',
-                      timestamp: '2026-11-21 09:03:15',
-                      verification_method: 'FACE_RECOGNITION',
-                      confidence_score: 98.6,
-                    },
-                    {
-                      id: 'R2',
-                      date: '2026-11-20',
-                      subject_id: 'CS301',
-                      status: 'PRESENT',
-                      is_late: true,
-                      timestamp: '2026-11-20 09:12:04',
-                      verification_method: 'FACE_RECOGNITION',
-                      confidence_score: 97.4,
-                    },
-                    {
-                      id: 'R3',
-                      date: '2026-11-19',
-                      subject_id: 'CS301',
-                      status: 'PRESENT',
-                      timestamp: '2026-11-19 09:02:40',
-                      verification_method: 'FACE_RECOGNITION',
-                      confidence_score: 99.1,
-                    },
-                  ]
-              ).map((rec) => (
-                <tr key={rec.id} className="hover:bg-slate-900/40 transition-colors">
-                  <td className="py-3 px-3 font-mono text-slate-300">{rec.date}</td>
-                  <td className="py-3 px-3 font-semibold text-slate-200">
-                    {rec.subject_name || rec.subject_id || 'Computer Vision'}
-                  </td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        rec.status === 'PRESENT'
-                          ? rec.is_late
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : 'bg-red-500/10 text-red-400 border-red-500/20'
-                      }`}
-                    >
-                      {rec.is_late ? 'LATE' : rec.status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 font-mono text-slate-400">{rec.timestamp || '—'}</td>
-                  <td className="py-3 px-3 font-mono text-xs text-slate-300">
-                    {rec.verification_method || 'FACE_RECOGNITION'}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400">
-                    {rec.confidence_score ? `${rec.confidence_score.toFixed(1)}%` : '98.5%'}
+              {records.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-slate-500 text-xs">
+                    {loading ? 'Loading attendance logs...' : 'No verification records found yet.'}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                records.map((rec) => (
+                  <tr key={rec.id} className="hover:bg-slate-900/40 transition-colors">
+                    <td className="py-3 px-3 font-mono text-slate-300">{rec.date}</td>
+                    <td className="py-3 px-3 font-semibold text-slate-200">
+                      {rec.subject_name || rec.subject_id || 'Computer Vision'}
+                    </td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          rec.status === 'PRESENT'
+                            ? rec.is_late
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : 'bg-red-500/10 text-red-400 border-red-500/20'
+                        }`}
+                      >
+                        {rec.is_late ? 'LATE' : rec.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-400">{rec.timestamp || '—'}</td>
+                    <td className="py-3 px-3 font-mono text-xs text-slate-300">
+                      {rec.verification_method || 'FACE_RECOGNITION'}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400">
+                      {rec.confidence_score ? `${rec.confidence_score.toFixed(1)}%` : '—'}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* My Correction Requests */}
+      {corrections.length > 0 && (
+        <div className="glass-panel rounded-2xl border border-slate-800 p-6 space-y-3">
+          <h3 className="text-sm font-bold text-slate-100">My Dispute Requests</h3>
+          <div className="space-y-2">
+            {corrections.map((c) => (
+              <div key={c.id} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="font-mono text-slate-400 mr-2">{c.date || c.session_id}</span>
+                  <span className="text-slate-200">{c.reason}</span>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    c.status === 'APPROVED'
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      : c.status === 'REJECTED'
+                      ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  }`}
+                >
+                  {c.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Face Biometric Enrollment Portal */}
       {showEnrollModal && (
@@ -319,14 +353,25 @@ export default function StudentDashboard() {
             ) : (
               <form onSubmit={handleSubmitCorrection} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">Subject</label>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Session</label>
                   <select
-                    value={corrSubject}
-                    onChange={(e) => setCorrSubject(e.target.value)}
+                    value={corrSessionId}
+                    onChange={(e) => {
+                      setCorrSessionId(e.target.value);
+                      const matched = sessions.find((s) => s.id === e.target.value);
+                      if (matched?.date) setCorrDate(matched.date);
+                    }}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-mono"
                   >
-                    <option value="SUB-CS301">CS301 — Computer Vision &amp; Biometrics</option>
-                    <option value="SUB-CS302">CS302 — Machine Learning</option>
+                    {sessions.length === 0 ? (
+                      <option value="SESS-GENERAL">General Session</option>
+                    ) : (
+                      sessions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.date} — {s.subject_name || s.subject_id}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 

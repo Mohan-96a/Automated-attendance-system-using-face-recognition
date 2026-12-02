@@ -38,6 +38,16 @@ async def create_attendance_session(
     return await AttendanceService.create_session(req.model_dump(), current_user)
 
 
+@router.get("/sessions", response_model=List[AttendanceSessionResponse])
+async def list_sessions(
+    faculty_id: Optional[str] = None,
+    status_filter: Optional[str] = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Lists attendance sessions (newest first)."""
+    return await AttendanceService.get_sessions(faculty_id=faculty_id, status_filter=status_filter)
+
+
 @router.get("/sessions/active", response_model=List[AttendanceSessionResponse])
 async def list_active_sessions(
     faculty_id: Optional[str] = None,
@@ -63,6 +73,24 @@ async def update_session_status(
 ):
     """Starts, pauses, or terminates an attendance session."""
     return await AttendanceService.update_session_status(id, status, current_user)
+
+
+@router.post("/sessions/{id}/start", response_model=AttendanceSessionResponse)
+async def start_session(
+    id: str,
+    current_user: Dict[str, Any] = Depends(RoleChecker(["admin", "faculty"])),
+):
+    """Starts or resumes an attendance session."""
+    return await AttendanceService.update_session_status(id, "ACTIVE", current_user)
+
+
+@router.post("/sessions/{id}/stop", response_model=AttendanceSessionResponse)
+async def stop_session(
+    id: str,
+    current_user: Dict[str, Any] = Depends(RoleChecker(["admin", "faculty"])),
+):
+    """Stops and completes an attendance session."""
+    return await AttendanceService.update_session_status(id, "COMPLETED", current_user)
 
 
 # --- Live AI Frame Inference ---
@@ -104,6 +132,24 @@ async def manual_mark_attendance(
     )
 
 
+@router.get("/records", response_model=List[AttendanceRecordResponse])
+async def list_attendance_records(
+    student_id: Optional[str] = None,
+    session_id: Optional[str] = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Returns attendance records filtered by student_id or session_id."""
+    if current_user.get("role") == "student":
+        stu_col = db_manager.get_collection("students")
+        stu = await stu_col.find_one({"user_id": current_user.get("id")})
+        if not stu and current_user.get("email"):
+            stu = await stu_col.find_one({"email": current_user.get("email")})
+        if not stu:
+            return []
+        student_id = stu["id"]
+    return await AttendanceService.get_records(student_id=student_id, session_id=session_id)
+
+
 @router.get("/sessions/{id}/records", response_model=List[AttendanceRecordResponse])
 async def get_session_records(
     id: str,
@@ -141,7 +187,7 @@ async def submit_correction_request(
         "session_id": req.session_id,
         "student_id": req.student_id,
         "student_name": student.get("full_name", "Student") if student else "Student",
-        "date": session.get("date", "") if session else "",
+        "date": (session.get("date") if session else None) or req.date or "",
         "reason": req.reason,
         "requested_status": req.requested_status,
         "status": "PENDING",
@@ -156,12 +202,22 @@ async def submit_correction_request(
 @router.get("/corrections", response_model=List[CorrectionRequestResponse])
 async def list_correction_requests(
     status: Optional[str] = None,
-    current_user: Dict[str, Any] = Depends(RoleChecker(["admin", "faculty"])),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Lists correction requests for faculty/admin review."""
+    """Lists correction requests for faculty/admin review, or student's own requests."""
     corr_col = db_manager.get_collection("correction_requests")
-    query = {"status": status} if status else {}
-    return await corr_col.find(query)
+    query: Dict[str, Any] = {"status": status} if status else {}
+    if current_user.get("role") == "student":
+        stu_col = db_manager.get_collection("students")
+        stu = await stu_col.find_one({"user_id": current_user.get("id")})
+        if not stu and current_user.get("email"):
+            stu = await stu_col.find_one({"email": current_user.get("email")})
+        if not stu:
+            return []
+        query["student_id"] = stu["id"]
+    items = await corr_col.find(query)
+    items.sort(key=lambda c: c.get("created_at", 0), reverse=True)
+    return items
 
 
 @router.put("/corrections/{id}/review", response_model=CorrectionRequestResponse)
@@ -176,10 +232,18 @@ async def review_correction_request(
     if not corr:
         raise HTTPException(status_code=404, detail="Correction request not found")
 
-    new_status = "APPROVED" if req.action.upper() == "APPROVE" else "REJECTED"
+    raw_decision = (req.action or req.status or "").upper()
+    if raw_decision in ("APPROVE", "APPROVED"):
+        new_status = "APPROVED"
+    elif raw_decision in ("REJECT", "REJECTED"):
+        new_status = "REJECTED"
+    else:
+        raise HTTPException(status_code=400, detail="Review decision must be APPROVE/APPROVED or REJECT/REJECTED")
+
+    notes = req.faculty_notes if req.faculty_notes is not None else req.review_notes
     await corr_col.update_one(
         {"id": id},
-        {"$set": {"status": new_status, "faculty_notes": req.faculty_notes}},
+        {"$set": {"status": new_status, "faculty_notes": notes}},
     )
 
     if new_status == "APPROVED":
@@ -189,7 +253,7 @@ async def review_correction_request(
             student_id=corr["student_id"],
             new_status=corr["requested_status"],
             is_late=False,
-            notes=f"Approved correction: {req.faculty_notes or ''}",
+            notes=f"Approved correction: {notes or ''}",
             actor_user=current_user,
         )
 

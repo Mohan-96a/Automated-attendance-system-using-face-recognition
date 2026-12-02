@@ -18,33 +18,49 @@ import {
 } from 'lucide-react';
 import CameraStream from '../../components/CameraStream';
 
-export default function FacultyDashboard() {
+export default function FacultyDashboard({ activeTab: sidebarTab = 'dashboard', setActiveTab: setSidebarTab }) {
+  const mapSidebarToLocal = (t) => (t === 'dashboard' ? 'live' : t);
   const [activeSession, setActiveSession] = useState(null);
   const [sessions, setSessions] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [classrooms, setClassrooms] = useState([]);
   const [corrections, setCorrections] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('live'); // 'live', 'history', 'corrections'
+  const [activeTab, setLocalTab] = useState(mapSidebarToLocal(sidebarTab)); // 'live', 'history', 'corrections'
 
   // New session modal/form state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newSubject, setNewSubject] = useState('SUB-CS301');
   const [newClassroom, setNewClassroom] = useState('CR-101');
 
+  useEffect(() => {
+    setLocalTab(mapSidebarToLocal(sidebarTab));
+  }, [sidebarTab]);
+
+  const handleTabChange = (tab) => {
+    setLocalTab(tab);
+    if (setSidebarTab) {
+      setSidebarTab(tab === 'live' ? 'dashboard' : tab);
+    }
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const [sessList, corrList] = await Promise.all([
+      const [sessList, corrList, subList, crList] = await Promise.all([
         api.getSessions().catch(() => []),
         api.getCorrectionRequests().catch(() => []),
+        api.getSubjects().catch(() => []),
+        api.getClassrooms().catch(() => []),
       ]);
       setSessions(sessList);
       setCorrections(corrList);
+      setSubjects(subList);
+      setClassrooms(crList);
 
       // Check if any session is currently ACTIVE
       const active = sessList.find((s) => s.status === 'ACTIVE');
-      if (active) {
-        setActiveSession(active);
-      }
+      setActiveSession(active || null);
     } catch (e) {
       console.error(e);
     } finally {
@@ -92,12 +108,20 @@ export default function FacultyDashboard() {
     }
   };
 
-  const handleReviewCorrection = async (id, status) => {
+  const handleReviewCorrection = async (id, action) => {
     try {
-      await api.reviewCorrectionRequest(id, status, `Reviewed by Dr. Ramesh Kumar`);
+      await api.reviewCorrectionRequest(id, action, `Reviewed by Faculty`);
       loadData();
     } catch (err) {
       alert(`Error updating request: ${err.message}`);
+    }
+  };
+
+  const handleDownloadReport = async (sessionId, format) => {
+    try {
+      await api.downloadReportFile(sessionId, format);
+    } catch (err) {
+      alert(`Download failed: ${err.message}`);
     }
   };
 
@@ -122,9 +146,9 @@ export default function FacultyDashboard() {
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
+      <div className="flex items-center space-x-2 border-b border-slate-800 pb-2 overflow-x-auto">
         <button
-          onClick={() => setActiveTab('live')}
+          onClick={() => handleTabChange('live')}
           className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all ${
             activeTab === 'live'
               ? 'bg-blue-600 text-white shadow-sm'
@@ -136,7 +160,7 @@ export default function FacultyDashboard() {
         </button>
 
         <button
-          onClick={() => setActiveTab('history')}
+          onClick={() => handleTabChange('history')}
           className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
             activeTab === 'history'
               ? 'bg-blue-600 text-white shadow-sm'
@@ -147,7 +171,7 @@ export default function FacultyDashboard() {
         </button>
 
         <button
-          onClick={() => setActiveTab('corrections')}
+          onClick={() => handleTabChange('corrections')}
           className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all ${
             activeTab === 'corrections'
               ? 'bg-blue-600 text-white shadow-sm'
@@ -246,8 +270,8 @@ export default function FacultyDashboard() {
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {sessions.map((sess) => {
-                  const enrolled = sess.total_enrolled || 5;
-                  const present = sess.present_count || 4;
+                  const enrolled = sess.total_enrolled ?? 0;
+                  const present = sess.present_count ?? 0;
                   const rate = Math.round((present / max1(enrolled)) * 100);
 
                   return (
@@ -273,24 +297,24 @@ export default function FacultyDashboard() {
                       </td>
                       <td className="py-3 px-3 text-right">
                         <div className="inline-flex items-center space-x-1.5">
-                          <a
-                            href={api.downloadReportExcel(sess.id)}
-                            download
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadReport(sess.id, 'excel')}
                             className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-white transition-all text-[11px] flex items-center space-x-1"
                             title="Download Excel (.xlsx)"
                           >
                             <FileSpreadsheet className="w-3.5 h-3.5" />
                             <span>Excel</span>
-                          </a>
-                          <a
-                            href={api.downloadReportPdf(sess.id)}
-                            download
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadReport(sess.id, 'pdf')}
                             className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500 hover:text-white transition-all text-[11px] flex items-center space-x-1"
                             title="Download PDF (.pdf)"
                           >
                             <FileText className="w-3.5 h-3.5" />
                             <span>PDF</span>
-                          </a>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -330,14 +354,14 @@ export default function FacultyDashboard() {
                     {c.status === 'PENDING' ? (
                       <>
                         <button
-                          onClick={() => handleReviewCorrection(c.id, 'APPROVED')}
+                          onClick={() => handleReviewCorrection(c.id, 'APPROVE')}
                           className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs flex items-center space-x-1 transition-all"
                         >
                           <CheckCircle className="w-3.5 h-3.5" />
                           <span>Approve</span>
                         </button>
                         <button
-                          onClick={() => handleReviewCorrection(c.id, 'REJECTED')}
+                          onClick={() => handleReviewCorrection(c.id, 'REJECT')}
                           className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-medium text-xs flex items-center space-x-1 transition-all"
                         >
                           <XCircle className="w-3.5 h-3.5" />
@@ -368,8 +392,17 @@ export default function FacultyDashboard() {
                   onChange={(e) => setNewSubject(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-mono"
                 >
-                  <option value="SUB-CS301">CS301 — Computer Vision &amp; Biometrics</option>
-                  <option value="SUB-CS302">CS302 — Machine Learning &amp; Deep Learning</option>
+                  {(subjects.length > 0
+                    ? subjects
+                    : [
+                        { id: 'SUB-CS301', code: 'CS301', name: 'Computer Vision & Biometrics' },
+                        { id: 'SUB-CS302', code: 'CS302', name: 'Machine Learning & Deep Learning' },
+                      ]
+                  ).map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      {sub.code} — {sub.name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -380,8 +413,17 @@ export default function FacultyDashboard() {
                   onChange={(e) => setNewClassroom(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-blue-500 font-mono"
                 >
-                  <option value="CR-101">Lecture Hall 101 (Academic Block A)</option>
-                  <option value="CR-LAB">AI &amp; Computer Vision Lab 3</option>
+                  {(classrooms.length > 0
+                    ? classrooms
+                    : [
+                        { id: 'CR-101', name: 'Lecture Hall 101', block: 'Academic Block A' },
+                        { id: 'CR-LAB', name: 'AI & Computer Vision Lab 3', block: 'Technology Center' },
+                      ]
+                  ).map((cr) => (
+                    <option key={cr.id} value={cr.id}>
+                      {cr.name} ({cr.block || cr.id})
+                    </option>
+                  ))}
                 </select>
               </div>
 

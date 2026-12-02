@@ -60,7 +60,7 @@ class ManualAttendanceRequest(BaseModel):
 
 class ProcessFrameRequest(BaseModel):
     frame_base64: str = Field(description="Base64 encoded JPEG/PNG frame from webcam")
-    session_id: str
+    session_id: Optional[str] = None
     user_latitude: Optional[float] = None
     user_longitude: Optional[float] = None
 
@@ -80,6 +80,7 @@ class CreateCorrectionRequest(BaseModel):
     session_id: str
     student_id: str
     reason: str
+    date: Optional[str] = None
     requested_status: str = "PRESENT"
 
 
@@ -97,8 +98,10 @@ class CorrectionRequestResponse(BaseModel):
 
 
 class ReviewCorrectionRequest(BaseModel):
-    action: str = Field(description="'APPROVE' or 'REJECT'")
+    action: Optional[str] = Field(default=None, description="'APPROVE' or 'REJECT'")
+    status: Optional[str] = Field(default=None, description="'APPROVED' or 'REJECTED'")
     faculty_notes: Optional[str] = None
+    review_notes: Optional[str] = None
 
 
 # --- System Settings Schema ---

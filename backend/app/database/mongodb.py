@@ -118,6 +118,61 @@ class JSONCollection:
         return len(res)
 
 
+class MotorCollectionWrapper:
+    """Wraps a Motor AsyncIOMotorCollection to match JSONCollection's async API."""
+
+    def __init__(self, collection):
+        self.collection = collection
+
+    @staticmethod
+    def _clean(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if doc is None:
+            return None
+        doc.pop("_id", None)
+        return doc
+
+    async def find(self, query: Optional[Dict[str, Any]] = None, limit: int = 0) -> List[Dict[str, Any]]:
+        cursor = self.collection.find(query or {})
+        if limit and limit > 0:
+            cursor = cursor.limit(limit)
+            docs = await cursor.to_list(length=limit)
+        else:
+            docs = await cursor.to_list(length=None)
+        return [self._clean(d) for d in docs]
+
+    async def find_one(self, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        doc = await self.collection.find_one(query)
+        return self._clean(doc)
+
+    async def insert_one(self, doc: Dict[str, Any]) -> Dict[str, Any]:
+        doc_copy = copy.deepcopy(doc)
+        if "id" not in doc_copy and "_id" not in doc_copy:
+            doc_copy["id"] = str(uuid.uuid4())
+        doc_copy.setdefault("created_at", time.time())
+        doc_copy.setdefault("updated_at", time.time())
+        await self.collection.insert_one(doc_copy)
+        return self._clean(doc_copy)
+
+    async def insert_many(self, docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        inserted = []
+        for doc in docs:
+            inserted.append(await self.insert_one(doc))
+        return inserted
+
+    async def update_one(self, query: Dict[str, Any], update: Dict[str, Any]) -> int:
+        set_fields = dict(update.get("$set", update))
+        set_fields["updated_at"] = time.time()
+        res = await self.collection.update_one(query, {"$set": set_fields})
+        return res.modified_count
+
+    async def delete_one(self, query: Dict[str, Any]) -> int:
+        res = await self.collection.delete_one(query)
+        return res.deleted_count
+
+    async def count_documents(self, query: Optional[Dict[str, Any]] = None) -> int:
+        return await self.collection.count_documents(query or {})
+
+
 class DatabaseManager:
     """Manages connections to MongoDB and fallback storage."""
 
@@ -197,7 +252,7 @@ class DatabaseManager:
             self.db = self.client[settings.DATABASE_NAME]
             self.is_connected = True
             for col_name in self.COLLECTIONS:
-                self.collections[col_name] = self.db[col_name]
+                self.collections[col_name] = MotorCollectionWrapper(self.db[col_name])
             logger.info("Connected to MongoDB at %s (DB: %s)", settings.MONGODB_URI, settings.DATABASE_NAME)
         except Exception as e:
             logger.warning(

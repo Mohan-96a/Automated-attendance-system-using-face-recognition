@@ -18,19 +18,22 @@ export default function AnalyticsDashboard() {
   const [atRiskList, setAtRiskList] = useState([]);
   const [anomalies, setAnomalies] = useState([]);
   const [overview, setOverview] = useState(null);
+  const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [risk, anom, ov] = await Promise.all([
+      const [risk, anom, ov, sess] = await Promise.all([
         api.getAtRiskStudents().catch(() => []),
         api.getAnomalies().catch(() => []),
         api.getAnalyticsOverview().catch(() => null),
+        api.getSessions().catch(() => []),
       ]);
       setAtRiskList(risk);
       setAnomalies(anom);
       setOverview(ov);
+      setSessions(sess);
     } catch (e) {
       console.error(e);
     } finally {
@@ -74,7 +77,7 @@ export default function AnalyticsDashboard() {
             <span className="text-xs font-semibold text-slate-400">At-Risk Students (&lt; 75%)</span>
             <AlertTriangle className="w-4 h-4" />
           </div>
-          <p className="text-3xl font-black text-red-400">{atRiskList.length || 2}</p>
+          <p className="text-3xl font-black text-red-400">{atRiskList.length}</p>
           <p className="text-xs text-slate-400">
             Projected to be debarred from end-semester examinations without intervention.
           </p>
@@ -85,7 +88,7 @@ export default function AnalyticsDashboard() {
             <span className="text-xs font-semibold text-slate-400">Fraud &amp; Proxy Anomalies</span>
             <ShieldAlert className="w-4 h-4" />
           </div>
-          <p className="text-3xl font-black text-amber-400">{anomalies.length || 0}</p>
+          <p className="text-3xl font-black text-amber-400">{anomalies.length}</p>
           <p className="text-xs text-slate-400">
             Flagged impossible travel velocity, rapid multi-student device punching, or spoof bursts.
           </p>
@@ -93,12 +96,12 @@ export default function AnalyticsDashboard() {
 
         <div className="glass-panel rounded-2xl border border-slate-800 p-5 space-y-3">
           <div className="flex items-center justify-between text-blue-400">
-            <span className="text-xs font-semibold text-slate-400">Prediction Accuracy</span>
+            <span className="text-xs font-semibold text-slate-400">Institutional Avg Attendance</span>
             <Target className="w-4 h-4" />
           </div>
-          <p className="text-3xl font-black text-blue-400">98.2%</p>
+          <p className="text-3xl font-black text-blue-400">{overview?.average_attendance_pct ?? 0}%</p>
           <p className="text-xs text-slate-400 font-mono">
-            Trained on multi-semester temporal vectors and weekday attendance patterns.
+            Across {overview?.total_sessions ?? 0} sessions and {overview?.total_attendance_records ?? 0} records.
           </p>
         </div>
       </div>
@@ -131,64 +134,44 @@ export default function AnalyticsDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {(atRiskList.length > 0
-                ? atRiskList
-                : [
-                    {
-                      student_id: 'CS2403',
-                      student_name: 'Rohan Gupta',
-                      current_attendance_pct: 68.0,
-                      projected_final_pct: 62.4,
-                      risk_score: 78.5,
-                      risk_level: 'HIGH_RISK',
-                      consecutive_absences: 3,
-                      classes_needed_for_75_pct: 5,
-                      recommended_action:
-                        'Urgent: Issue formal debarment warning. Student must attend next 5 consecutive classes.',
-                    },
-                    {
-                      student_id: 'CS2404',
-                      student_name: 'Priya Nair',
-                      current_attendance_pct: 74.0,
-                      projected_final_pct: 73.1,
-                      risk_score: 38.0,
-                      risk_level: 'MODERATE_RISK',
-                      consecutive_absences: 1,
-                      classes_needed_for_75_pct: 2,
-                      recommended_action:
-                        'Advisory: Send attendance reminder notification. Minimum 2 classes needed to reach 75%.',
-                    },
-                  ]
-              ).map((item) => (
-                <tr key={item.student_id} className="hover:bg-slate-900/40 transition-colors">
-                  <td className="py-3 px-3">
-                    <span className="font-semibold text-slate-200">{item.student_name}</span>
-                    <span className="block text-[10px] text-slate-500 font-mono">{item.student_id}</span>
+              {atRiskList.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-6 text-center text-slate-500 text-xs">
+                    {loading ? 'Running ML attendance risk projections...' : 'No students currently projected at risk (< 75%).'}
                   </td>
-                  <td className="py-3 px-3 font-mono font-bold text-red-400">{item.current_attendance_pct}%</td>
-                  <td className="py-3 px-3 font-mono font-bold text-amber-400">{item.projected_final_pct}%</td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                        item.risk_score >= 60
-                          ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                      }`}
-                    >
-                      {item.risk_score} / 100
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 font-mono text-slate-300">
-                    {item.consecutive_absences} missed
-                  </td>
-                  <td className="py-3 px-3">
-                    <span className="font-mono text-emerald-400 font-bold">
-                      +{item.classes_needed_for_75_pct} classes
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-[11px] text-slate-300 max-w-xs">{item.recommended_action}</td>
                 </tr>
-              ))}
+              ) : (
+                atRiskList.map((item) => (
+                  <tr key={item.student_id} className="hover:bg-slate-900/40 transition-colors">
+                    <td className="py-3 px-3">
+                      <span className="font-semibold text-slate-200">{item.student_name}</span>
+                      <span className="block text-[10px] text-slate-500 font-mono">{item.student_id}</span>
+                    </td>
+                    <td className="py-3 px-3 font-mono font-bold text-red-400">{item.current_attendance_pct}%</td>
+                    <td className="py-3 px-3 font-mono font-bold text-amber-400">{item.projected_final_pct}%</td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                          item.risk_score >= 60
+                            ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                            : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        }`}
+                      >
+                        {item.risk_score} / 100
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-300">
+                      {item.consecutive_absences} missed
+                    </td>
+                    <td className="py-3 px-3">
+                      <span className="font-mono text-emerald-400 font-bold">
+                        +{item.classes_needed_for_75_pct} classes
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-[11px] text-slate-300 max-w-xs">{item.recommended_action}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -232,6 +215,40 @@ export default function AnalyticsDashboard() {
           </div>
         )}
       </div>
+      {/* Session Reports Quick Export */}
+      {sessions.length > 0 && (
+        <div className="glass-panel rounded-2xl border border-slate-800 p-6 space-y-4">
+          <h3 className="text-sm font-bold text-slate-100">Automated Session Report Exports</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {sessions.slice(0, 4).map((sess) => (
+              <div key={sess.id} className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-200 truncate">{sess.subject_name || sess.subject_id}</p>
+                  <p className="text-[10px] font-mono text-slate-400">{sess.date} • {sess.present_count ?? 0}/{sess.total_enrolled ?? 0} present</p>
+                </div>
+                <div className="flex items-center space-x-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => api.downloadReportFile(sess.id, 'excel')}
+                    className="px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-white text-[11px] flex items-center gap-1"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>XLSX</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => api.downloadReportFile(sess.id, 'pdf')}
+                    className="px-2 py-1 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500 hover:text-white text-[11px] flex items-center gap-1"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

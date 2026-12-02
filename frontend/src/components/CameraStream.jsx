@@ -11,11 +11,12 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
   const [recentMarks, setRecentMarks] = useState([]);
   const [fps, setFps] = useState(0);
   const [processingTimeMs, setProcessingTimeMs] = useState(0);
-  const [antiSpoofingStatus, setAntiSpoofingStatus] = useState('ACTIVE');
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [annotatedFrameUrl, setAnnotatedFrameUrl] = useState(null);
 
   const wsRef = useRef(null);
   const frameIntervalRef = useRef(null);
+  const processingRef = useRef(false);
+  const streamingRef = useRef(false);
 
   // Initialize camera
   const startCamera = async () => {
@@ -29,6 +30,7 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         videoRef.current.play();
+        streamingRef.current = true;
         setStreaming(true);
         setStatusMessage('Camera online. Connecting AI engine...');
         connectWebSocket();
@@ -39,6 +41,8 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
   };
 
   const stopCamera = () => {
+    streamingRef.current = false;
+    processingRef.current = false;
     if (frameIntervalRef.current) {
       clearInterval(frameIntervalRef.current);
       frameIntervalRef.current = null;
@@ -53,6 +57,7 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
       videoRef.current.srcObject = null;
     }
     setStreaming(false);
+    setAnnotatedFrameUrl(null);
     setStatusMessage('Camera stopped.');
     setFacesDetected(0);
   };
@@ -89,7 +94,7 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
       };
 
       socket.onclose = () => {
-        if (streaming) {
+        if (streamingRef.current) {
           console.log('WS closed, falling back to HTTP');
           startFrameCaptureLoop(true);
         }
@@ -102,7 +107,7 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
   // Capture frame from <video> into base64 and send
   const captureAndSendFrame = useCallback(
     async (useHttp = false) => {
-      if (!videoRef.current || !canvasRef.current || isProcessing) return;
+      if (!videoRef.current || !canvasRef.current || processingRef.current) return;
 
       const video = videoRef.current;
       const canvas = canvasRef.current;
@@ -118,12 +123,12 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
 
       const frameBase64 = canvas.toDataURL('image/jpeg', 0.85);
 
-      setIsProcessing(true);
+      processingRef.current = true;
       const t0 = performance.now();
 
       if (!useHttp && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ frame: frameBase64 }));
-        setIsProcessing(false);
+        processingRef.current = false;
       } else {
         try {
           const res = await api.processFrame(sessionId, frameBase64);
@@ -133,11 +138,11 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
         } catch (err) {
           console.error('Frame inference error', err);
         } finally {
-          setIsProcessing(false);
+          processingRef.current = false;
         }
       }
     },
-    [sessionId, isProcessing]
+    [sessionId]
   );
 
   const startFrameCaptureLoop = (useHttp = false) => {
@@ -148,65 +153,35 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
     }, 280);
   };
 
-  // Render bounding box overlays and notifications
+  // Render annotated frame overlays and notifications
   const handleProcessingResult = (result) => {
     if (!result || !result.success) return;
 
     setFacesDetected(result.faces_detected || 0);
-    setFps(result.fps || 18.5);
+    setFps(result.fps ? Number(result.fps).toFixed(1) : 18.5);
     if (result.processing_time_ms) {
       setProcessingTimeMs(Math.round(result.processing_time_ms));
     }
+    if (result.annotated_frame_base64) {
+      setAnnotatedFrameUrl(`data:image/jpeg;base64,${result.annotated_frame_base64}`);
+    }
 
-    // Draw HUD overlays on canvas
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const faces = result.faces || [];
-
-    faces.forEach((face) => {
-      const [x, y, w, h] = face.bbox || [0, 0, 0, 0];
-      const isLive = face.is_live;
-      const isKnown = face.is_known;
-
-      // Box color
-      let strokeColor = '#3b82f6'; // blue
-      if (!isLive) strokeColor = '#ef4444'; // red (spoof)
-      else if (isKnown) strokeColor = '#10b981'; // green (recognized)
-
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = strokeColor;
-      ctx.strokeRect(x, y, w, h);
-
-      // Header pill
-      ctx.fillStyle = strokeColor;
-      ctx.fillRect(x, Math.max(0, y - 28), Math.max(w, 180), 28);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 12px Inter, sans-serif';
-      const nameText = face.name || 'Unknown Face';
-      const confText = face.confidence ? ` (${face.confidence.toFixed(1)}%)` : '';
-      ctx.fillText(`${nameText}${confText}`, x + 6, Math.max(18, y - 10));
-
-      // Distance & Liveness HUD badge below box
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-      ctx.fillRect(x, y + h + 4, Math.max(w, 180), 22);
-
-      ctx.fillStyle = isLive ? '#34d399' : '#f87171';
-      ctx.font = '11px JetBrains Mono, monospace';
-      const liveLabel = isLive ? '✓ LIVE' : '✗ SPOOF';
-      const distLabel = face.distance_status || 'Good Distance';
-      ctx.fillText(`${liveLabel} • ${distLabel}`, x + 6, y + h + 19);
-    });
-
-    // Check newly marked students
-    if (result.marked_students && result.marked_students.length > 0) {
-      result.marked_students.forEach((marked) => {
+    // Check recognized students returned by backend ProcessFrameResponse
+    const recognized = result.recognized_students || result.marked_students || [];
+    if (recognized.length > 0) {
+      recognized.forEach((rec) => {
+        const normalized = {
+          student_id: rec.student_id,
+          student_name: rec.student_name || rec.name || 'Student',
+          confidence_score: rec.confidence_score ?? rec.confidence_percentage ?? 98.5,
+          distance_cm: rec.distance_cm ?? 60,
+          timestamp: rec.timestamp || new Date().toLocaleTimeString(),
+        };
         setRecentMarks((prev) => {
-          if (prev.some((p) => p.student_id === marked.student_id)) return prev;
-          return [marked, ...prev.slice(0, 9)];
+          if (prev.some((p) => p.student_id === normalized.student_id)) return prev;
+          return [normalized, ...prev.slice(0, 9)];
         });
-        if (onStudentMarked) onStudentMarked(marked);
+        if (onStudentMarked) onStudentMarked(normalized);
       });
     }
   };
@@ -242,13 +217,20 @@ export default function CameraStream({ sessionId, sessionTitle, onStudentMarked 
         <div className="relative aspect-video bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
           <video
             ref={videoRef}
-            className={`w-full h-full object-cover ${streaming ? 'block' : 'hidden'}`}
+            className={`w-full h-full object-cover ${streaming && !annotatedFrameUrl ? 'block' : 'hidden'}`}
             muted
             playsInline
           />
+          {streaming && annotatedFrameUrl && (
+            <img
+              src={annotatedFrameUrl}
+              alt="Live AI Attendance Overlay"
+              className="w-full h-full object-cover"
+            />
+          )}
           <canvas
             ref={canvasRef}
-            className={`absolute inset-0 w-full h-full pointer-events-none ${streaming ? 'block' : 'hidden'}`}
+            className="hidden"
           />
 
           {!streaming && (

@@ -30,6 +30,20 @@ async def list_students(
     return await StudentService.get_all_students(department_id, year, search)
 
 
+@router.get("/me", response_model=StudentResponse)
+async def get_my_student_profile(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Retrieves the student profile linked to the currently authenticated user."""
+    stu_col = db_manager.get_collection("students")
+    stu = await stu_col.find_one({"user_id": current_user.get("id")})
+    if not stu and current_user.get("email"):
+        stu = await stu_col.find_one({"email": current_user.get("email")})
+    if not stu:
+        raise HTTPException(status_code=404, detail="Student profile not found for current user")
+    return stu
+
+
 @router.get("/{id}", response_model=StudentResponse)
 async def get_student(
     id: str,

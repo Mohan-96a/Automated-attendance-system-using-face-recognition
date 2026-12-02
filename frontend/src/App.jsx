@@ -22,18 +22,18 @@ function MainApp() {
     }
 
     if (isAdmin) {
-      return <AdminDashboard />;
+      return <AdminDashboard activeTab={activeTab} setActiveTab={setActiveTab} />;
     }
 
     if (isFaculty) {
-      return <FacultyDashboard />;
+      return <FacultyDashboard activeTab={activeTab} setActiveTab={setActiveTab} />;
     }
 
     if (isStudent) {
-      return <StudentDashboard />;
+      return <StudentDashboard activeTab={activeTab} setActiveTab={setActiveTab} />;
     }
 
-    return <AdminDashboard />;
+    return <AdminDashboard activeTab={activeTab} setActiveTab={setActiveTab} />;
   };
 
   return (

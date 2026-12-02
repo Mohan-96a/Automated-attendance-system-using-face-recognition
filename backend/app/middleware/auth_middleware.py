@@ -65,3 +65,6 @@ class RoleChecker:
                 detail=f"Access denied. Required roles: {', '.join(self.allowed_roles)} (You are: {role})",
             )
         return current_user
+
+
+require_roles = RoleChecker
